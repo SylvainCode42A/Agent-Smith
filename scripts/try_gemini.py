@@ -17,8 +17,8 @@ start = time.perf_counter()
 try:
     response = client.chat.completions.create(
         model="gemini-3.5-flash-lite",
-        messages=[{"role": "user", "content": "Compte de 1 à 10,"
-                   "un nombre par ligne"}],
+        messages=[{"role": "user", "content": "Count from 1 to 10,"
+                   "one number per line"}],
         stop=["5"],
         reasoning_effort="low",
     )

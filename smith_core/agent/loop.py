@@ -155,6 +155,7 @@ def run_agent(task_id, benchmark, system_prompt, user_prompt, sandbox, llm,
 
     messages = [{"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt}]
+    failed_requests = 0
     steps: list[StepMetrics] = []
     start = time.monotonic()
     answer = None
@@ -173,6 +174,7 @@ def run_agent(task_id, benchmark, system_prompt, user_prompt, sandbox, llm,
                 stop=["<end_code>"],
             )
         except Exception as exc:
+            failed_requests = getattr(exc, "attempts", 1)
             error = f"LLM call failed: {type(exc).__name__}: {exc}"
             break
         code, notice = extract_code(resp.text)
@@ -213,7 +215,7 @@ def run_agent(task_id, benchmark, system_prompt, user_prompt, sandbox, llm,
         success=success,
         solution=answer if success else fallback(steps),
         iterations=len(steps),
-        total_requests=sum(1 + s.retries for s in steps),
+        total_requests=sum(1 + s.retries for s in steps) + failed_requests,
         total_input_tokens=sum(s.input_tokens for s in steps),
         total_output_tokens=sum(s.output_tokens for s in steps),
         total_time_seconds=time.monotonic() - start,

@@ -89,8 +89,8 @@ sandbox3.start()
 out3 = run_agent("demo-ok", "mbpp", "sys", "task", sandbox3, llm3,
                  Limits(), lambda steps: "FALLBACK")
 
-report("REUSSITE - tour 1 teste, tour 2 appelle final_answer",
-       "success=True, error=None, solution=le code de add (pas FALLBACK)",
+report("SUCCESS - lap 1 test, lap 2 call final_answer",
+       "success=True, error=None, solution=code of add (not FALLBACK)",
        out3)
 assert out3.success is True
 assert out3.error is None
@@ -103,7 +103,7 @@ assert out3.steps[1].sandbox_input.startswith("final_answer(")
 # the observation of step 1 must be sent back to the LLM at step 2
 assert llm3.calls[1][-1] == {"role": "user", "content": "Observation:\n5"}
 assert llm3.calls[1][-2]["role"] == "assistant"
-print("  >>> REUSSITE geree correctement : OK\n")
+print("  >>> SUCCESS, handling OK : OK\n")
 
 
 # --- LLM crash path (no network): llm.chat raises an exception ---
@@ -130,8 +130,8 @@ sandbox4.start()
 out4 = run_agent("demo-crash", "mbpp", "sys", "task", sandbox4,
                  CrashingLLM(crash_at=1), Limits(), lambda steps: "FALLBACK")
 
-report("CRASH LLM - l'appel API leve une exception des le tour 1",
-       "pas d'exception, success=False, error='LLM call failed...', "
+report("CRASH LLM - API's Call raise an Exception at lap 1",
+       "no exception, success=False, error='LLM call failed...', "
        "solution=FALLBACK",
        out4)
 assert out4.success is False
@@ -140,7 +140,7 @@ assert "API unreachable" in out4.error
 assert out4.solution == "FALLBACK"
 assert out4.iterations == 0 and out4.steps == []
 assert out4.total_requests == 0
-print("  >>> CRASH au tour 1 gere correctement : OK\n")
+print("  >>> CRASH at lap 1 handling correctly : OK\n")
 
 # crash after one good step: the first step must be kept
 sandbox5 = FakeSandbox(SandboxConfig(), None)
@@ -148,19 +148,19 @@ sandbox5.start()
 out5 = run_agent("demo-crash2", "mbpp", "sys", "task", sandbox5,
                  CrashingLLM(crash_at=2), Limits(), lambda steps: "FALLBACK")
 
-report("CRASH LLM - le tour 1 reussit, l'appel du tour 2 leve une exception",
-       "success=False, 1 tour conserve, error='LLM call failed...'",
+report("CRASH LLM - lap 1 OK, call at snd lap raise an exception",
+       "success=False, 1 lap contain, error='LLM call failed...'",
        out5)
 assert out5.success is False
 assert out5.error.startswith("LLM call failed")
 assert out5.solution == "FALLBACK"
 assert out5.iterations == 1
 assert out5.steps[0].sandbox_output.strip() == "4"
-print("  >>> CRASH au tour 2 gere correctement : OK\n")
+print("  >>> CRASH at snd lap handling : OK\n")
 
 
 # --- nominal path with the real LLM (only if url and model are given) ---
-print("TEST AVEC UN VRAI AGENT IA -> a rentrer en lign de commande\n")
+print("TEST WITH REAL AGENT -> OUTPUT ON CLI\n")
 if len(sys.argv) >= 3:
     url, model = sys.argv[1], sys.argv[2]
     sandbox = FakeSandbox(SandboxConfig(), None)
@@ -173,11 +173,8 @@ if len(sys.argv) >= 3:
 
 print("  >>> REUSSITE geree correctement : OK\n")
 
-# to test:
-#   uv run python scripts/try_agent.py
-#   uv run python scripts/try_agent.py \
-#       https://generativelanguage.googleapis.com/v1beta/openai/ \
-#       gemini-3.5-flash-lite
 
-#       https://api.groq.com/openai/v1
-#       openai/gpt-oss-120b
+# pull the differents image docker (in cli):
+# for f in benchmark/tasks/*.json; do
+#   docker pull --platform linux/amd64 "$(python3 -c "import
+#   json,sys; print(json.load(open(sys.argv[1]))['docker_image'])" "$f")"

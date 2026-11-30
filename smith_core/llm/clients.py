@@ -90,6 +90,7 @@ class LLMClient:
                 )
                 break
             except (APIStatusError, APIConnectionError) as error:
+                error.attempts = retries + 1
                 status = getattr(error, "status_code", None)
 
                 retryable = (status is None or status == 429 or
