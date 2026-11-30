@@ -2,6 +2,7 @@
 import multiprocessing as mp
 import sys
 import time
+import signal
 from typing import Any, Optional
 
 from smith_core.models import ExecResult, SandboxConfig
@@ -71,6 +72,8 @@ def _worker(conn, tool_specs: dict[str, list[str]],
             allowed_dirs: list[str],
             max_memory_mb: int) -> None:
     """Body of the child process: wait for code, run it, report back."""
+
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
     _limit_memory(max_memory_mb)
     sys.stdout = _PipeStdout(conn)
     safe_builtins = build_safe_builtins(authorized_imports, allowed_dirs)
@@ -171,46 +174,54 @@ class Sandbox:
 
     def execute(self, code: str) -> ExecResult:
         """Run code in the persistent namespace."""
+
+        code_interrupt = False
         chunks = []
         try:
             self._conn.send({"type": "exec", "code": code})
         except (BrokenPipeError, OSError):
             return self._on_crash(chunks)
         deadline = time.monotonic() + self._config.max_execution_time_seconds
+        try:
+            while True:
+                remaining = deadline - time.monotonic()
+                try:
+                    if not self._conn.poll(max(remaining, 0)):
+                        return self._on_timeout(chunks)
+                    msg = self._conn.recv()
+                except (EOFError, OSError):
+                    return self._on_crash(chunks)
 
-        while True:
-            remaining = deadline - time.monotonic()
-            try:
-                if not self._conn.poll(max(remaining, 0)):
-                    return self._on_timeout(chunks)
-                msg = self._conn.recv()
-            except (EOFError, OSError):
-                return self._on_crash(chunks)
+                if msg["type"] == "stdout":
+                    chunks.append(msg["data"])
 
-            if msg["type"] == "stdout":
-                chunks.append(msg["data"])
+                elif msg["type"] == "tool":
+                    started = time.monotonic()
+                    self._conn.send(self._run_tool(msg["name"], msg["kwargs"]))
+                    deadline += time.monotonic() - started
 
-            elif msg["type"] == "tool":
-                started = time.monotonic()
-                self._conn.send(self._run_tool(msg["name"], msg["kwargs"]))
-                deadline += time.monotonic() - started
+                elif msg["type"] == "done":
+                    control = msg.get("control")
+                    if control == "KeyboardInterrupt":
+                        code_interrupt = True
+                        break
+                    if control == "SystemExit":
+                        raise SystemExit("SystemExit raised by sandboxed code")
+                    output = "".join(chunks)
+                    if msg["error"] is not None:
+                        if output and not output.endswith("\n"):
+                            output += "\n"
+                        output += f"ERROR: {msg['error']}"
 
-            elif msg["type"] == "done":
-                control = msg.get("control")
-                if control == "KeyboardInterrupt":
-                    raise KeyboardInterrupt
-                if control == "SystemExit":
-                    raise SystemExit("SystemExit raised by sandboxed code")
-                output = "".join(chunks)
-                if msg["error"] is not None:
-                    if output and not output.endswith("\n"):
-                        output += "\n"
-                    output += f"ERROR: {msg['error']}"
+                    output, notices = _truncate(output)
+                    return ExecResult(output=output, final_answer=msg["final"], notices=notices)
 
-                output, notices = _truncate(output)
-                return ExecResult(output=output,
-                                  final_answer=msg["final"],
-                                  notices=notices)
+        except KeyboardInterrupt:
+            self._restart()
+            raise KeyboardInterrupt("SandBox restart.") from None
+
+        if code_interrupt:
+            raise KeyboardInterrupt
 
     def _on_timeout(self, chunks: list[str]) -> ExecResult:
         """Kill the stuck child, start a fresh one, return partial output."""

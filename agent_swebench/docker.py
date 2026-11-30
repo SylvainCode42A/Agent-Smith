@@ -1,4 +1,5 @@
 import subprocess
+import shlex
 
 
 RUN_TIMEOUT = 300   # docker run may pull a ~4 GB image first
@@ -27,6 +28,29 @@ def launch_docker(args, input=None, timeout=None):
         text=True,
         input=input,
         timeout=timeout
+    )
+
+
+def watch_container(name, pids):
+    """Start a detached process that removes the container
+    as soon as one of the watched processes disappears."""
+
+    agent_pid = pids[0]
+    watched = " && ".join(f"kill -0 {pid} 2>/dev/null" for pid in pids)
+    script = (
+        f"while {watched}; do sleep 1; done; "
+        f"kill -TERM {agent_pid} 2>/dev/null; "
+        f"sleep 3; "
+        f"docker rm -f {shlex.quote(name)} >/dev/null 2>&1; "
+        f"sleep 2; "
+        f"docker rm -f {shlex.quote(name)} >/dev/null 2>&1"
+    )
+    subprocess.Popen(
+        ["sh", "-c", script],
+        start_new_session=True,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
     )
 
 

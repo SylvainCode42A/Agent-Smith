@@ -1,7 +1,7 @@
 [project]
 name = "agent-smith"
 version = "0.1.0"
-description = "Add your description here"
+description = "Create multiple IA agents (MBPP - SWEBench)"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [

@@ -324,4 +324,7 @@ if __name__ == "__main__":
         mcp.settings.port = args.port
         mcp.run(transport="streamable-http")
     else:
-        mcp.run()
+        try:
+            mcp.run()
+        except Exception:
+            os._exit(0)

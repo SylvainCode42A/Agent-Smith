@@ -2,6 +2,6 @@
 __pycache__/
 .env
 cache/
-moulinette/.DS_Store
-try_server.py
+moulinette
+.DS_Store
 .pytest_cache

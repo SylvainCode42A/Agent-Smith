@@ -7,6 +7,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import os
 
 from mcp.server.fastmcp import FastMCP
 
@@ -114,4 +115,7 @@ if __name__ == "__main__":
         mcp.settings.port = args.port
         mcp.run(transport="streamable-http")    # → http://127.0.0.1:8000/mcp
     else:
-        mcp.run()
+        try:
+            mcp.run()
+        except Exception:
+            os._exit(0)

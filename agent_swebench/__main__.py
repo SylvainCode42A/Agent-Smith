@@ -8,7 +8,8 @@ import time
 from pathlib import Path
 
 from agent_swebench.docker import (launch_docker, start_container,
-                                   copy_eval_script, remove_container)
+                                   copy_eval_script, remove_container,
+                                   watch_container)
 from agent_swebench.prompt_swe import SWE_TEMPLATE, build_user_prompt_swe
 from smith_core.agent.loop import Limits, run_agent
 from smith_core.agent.runner import (parse_args, write_solution,
@@ -50,9 +51,12 @@ def current_patch(name: str) -> str:
     return res.stdout
 
 
-def on_sigterm(signum, frame) -> None:
-    """Turn SIGTERM into SystemExit so that the finally blocks run."""
+def on_stop_signal(signum, frame) -> None:
+    """Turn SIGTERM / SIGINT (Ctrl+C) into SystemExit so that the
+    finally blocks run, without printing a traceback."""
+
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
     sys.exit(128 + signum)
 
 
@@ -109,10 +113,12 @@ def main() -> None:
         return
 
     name = container_name(task.instance_id)
-    signal.signal(signal.SIGTERM, on_sigterm)
+    signal.signal(signal.SIGTERM, on_stop_signal)
+    signal.signal(signal.SIGINT, on_stop_signal)
     solution = None
     sandbox = None
     try:
+        watch_container(name, [os.getpid(), os.getppid()])
         start_container(task.docker_image, name)
         copy_eval_script(name, task.eval_script)
         sandbox = make_sandbox(name)
@@ -134,10 +140,10 @@ def main() -> None:
                                    - start)
     finally:
         try:
-            if solution is None:   # SystemExit (SIGTERM) or Ctrl-C
+            if solution is None:   # SystemExit (SIGTERM) or Ctrl+C
                 solution = failed_solution(
                     task.instance_id, BENCHMARK,
-                    RuntimeError("interrupted (SIGTERM)"),
+                    RuntimeError("interrupted (SIGTERM or CTRL+C)"),
                     solution=current_patch(name),
                     total_time_seconds=time.monotonic() - start)
             write_solution(solution, args.output)

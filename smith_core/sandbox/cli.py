@@ -79,8 +79,11 @@ def repl(sandbox: Sandbox) -> None:
 
         try:
             result = sandbox.execute(code)
-        except KeyboardInterrupt:
+        except KeyboardInterrupt as interrupt:
             print("KeyboardInterrupt")
+            if str(interrupt):
+                print("[NOTICE] The sandbox was restarted: "
+                      "all variables were reset.")
             continue
         if result.output:
             print(result.output.rstrip("\n"))
