@@ -317,7 +317,7 @@ def run_tests() -> str:
     if code != 0:
         return f"Error: no eval script found at {EVAL_SCRIPT}"
 
-    code, out, _ = _sh(f"bash {shlex.quote(EVAL_SCRIPT)}",
+    code, out, _ = _sh(f"bash {shlex.quote(EVAL_SCRIPT)} 2>&1",
                        timeout=TESTS_TIMEOUT_S)
 
     result = f"exit_code: {code}\n{_keep_test_output(out)}"
