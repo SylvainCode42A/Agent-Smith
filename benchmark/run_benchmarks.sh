@@ -37,7 +37,7 @@ https://openrouter.ai/api/v1|google/gemma-4-31b-it:free
 '
 
 # https://generativelanguage.googleapis.com/v1beta/openai/|gemini-3.5-flash-lite OK
-# https://generativelanguage.googleapis.com/v1beta/openai/|gemini-3.5-flash
+# https://generativelanguage.googleapis.com/v1beta/openai/|gemini-3.5-flash OK
 # https://generativelanguage.googleapis.com/v1beta/openai/|gemini-3.1-flash-lite OK
 # https://generativelanguage.googleapis.com/v1beta/openai/|gemma-4-31b-it FIABILITY. OK
 # https://api.groq.com/openai/v1|qwen/qwen3.8-27b OK
