@@ -17,8 +17,8 @@ STEP 2: METRICS VALIDATION
 ============================================================
 Iterations: 1 / 30 OK
 Input tokens: 1172 / 300000 OK
-Output tokens: 84 / 10000 OK
-Time: 129.4s / 900.0s OK
+Output tokens: 64 / 10000 OK
+Time: 168.1s / 900.0s OK
 Metrics: VALID
 
 ============================================================

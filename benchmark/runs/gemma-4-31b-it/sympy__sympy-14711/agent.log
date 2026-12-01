@@ -2,7 +2,4 @@ warning: `VIRTUAL_ENV=/Users/admin/42/cursus/m5/moulinette/.venv` does not match
 Processing request of type ListToolsRequest
 Processing request of type ListResourcesRequest
 Processing request of type ListPromptsRequest
-Processing request of type CallToolRequest
-Processing request of type CallToolRequest
-Processing request of type CallToolRequest
-Agent finished in 188.8s
+Agent finished in 92.8s
