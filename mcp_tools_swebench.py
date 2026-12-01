@@ -25,14 +25,18 @@ CONDA = ". /opt/miniconda3/bin/activate testbed 2>/dev/null; "
 mcp = FastMCP("swebench-tools")
 
 TEST_START_MARKER = ">>>>> Start Test Output"
+TEST_END_MARKER = ">>>>> End Test Output"
 
 
 def _keep_test_output(text: str) -> str:
-    """Drop the setup noise printed before the test output."""
-    pos = text.find(TEST_START_MARKER)
-    if pos == -1:
-        return text
-    return text[pos:]
+    """Keep only the test section of the eval script output."""
+    start = text.find(TEST_START_MARKER)
+    if start == -1:
+        return text                    # script failed before the tests
+    end = text.find(TEST_END_MARKER, start)
+    if end == -1:
+        return text[start:]            # tests interrupted (timeout...)
+    return text[start:end + len(TEST_END_MARKER)]
 
 
 def _truncate(text: str) -> str:
@@ -313,12 +317,10 @@ def run_tests() -> str:
     if code != 0:
         return f"Error: no eval script found at {EVAL_SCRIPT}"
 
-    code, out, err = _sh(f"bash {shlex.quote(EVAL_SCRIPT)}",
-                         timeout=TESTS_TIMEOUT_S)
-    out = _keep_test_output(out)
-    result = (f"exit_code: {code}\n"
-              f"stdout:\n{out}\n"
-              f"stderr:\n{err}")
+    code, out, _ = _sh(f"bash {shlex.quote(EVAL_SCRIPT)}",
+                       timeout=TESTS_TIMEOUT_S)
+
+    result = f"exit_code: {code}\n{_keep_test_output(out)}"
     return _truncate_tail(result)
 
 
