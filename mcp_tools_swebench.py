@@ -24,6 +24,16 @@ CONDA = ". /opt/miniconda3/bin/activate testbed 2>/dev/null; "
 
 mcp = FastMCP("swebench-tools")
 
+TEST_START_MARKER = ">>>>> Start Test Output"
+
+
+def _keep_test_output(text: str) -> str:
+    """Drop the setup noise printed before the test output."""
+    pos = text.find(TEST_START_MARKER)
+    if pos == -1:
+        return text
+    return text[pos:]
+
 
 def _truncate(text: str) -> str:
     """Cut a too long tool output and say so explicitly."""
@@ -305,6 +315,7 @@ def run_tests() -> str:
 
     code, out, err = _sh(f"bash {shlex.quote(EVAL_SCRIPT)}",
                          timeout=TESTS_TIMEOUT_S)
+    out = _keep_test_output(out)
     result = (f"exit_code: {code}\n"
               f"stdout:\n{out}\n"
               f"stderr:\n{err}")

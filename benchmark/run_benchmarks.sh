@@ -39,12 +39,12 @@ https://openrouter.ai/api/v1|google/gemma-4-31b-it:free
 # https://generativelanguage.googleapis.com/v1beta/openai/|gemini-3.5-flash-lite OK
 # https://generativelanguage.googleapis.com/v1beta/openai/|gemini-3.5-flash
 # https://generativelanguage.googleapis.com/v1beta/openai/|gemini-3.1-flash-lite OK
-# https://generativelanguage.googleapis.com/v1beta/openai/|gemma-4-31b-it FIABILITY
+# https://generativelanguage.googleapis.com/v1beta/openai/|gemma-4-31b-it FIABILITY.    <----
 # https://api.groq.com/openai/v1|qwen/qwen3.8-27b OK
 # https://api.groq.com/openai/v1|openai/gpt-oss-120b OK
 # https://api.groq.com/openai/v1|openai/gpt-oss-20b INCOMPATIBLITY
 # https://openrouter.ai/api/v1|nvidia/nemotron-3-ultra-550b-a55b:free OK
-# https://openrouter.ai/api/v1|nvidia/nemotron-3.5-super-vl:free
+# https://openrouter.ai/api/v1|nvidia/nemotron-3.5-super-vl:free                        <----
 # https://openrouter.ai/api/v1|google/gemma-4-31b-it:free FIABILITY
 
 
