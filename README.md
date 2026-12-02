@@ -330,7 +330,7 @@ cut at 10 000 characters, with a clear message.
 | `search_function_or_class_definition_in_code(name)` | checks that `name` is a valid identifier, then searches `^\s*(async\s+)?(def\|class)\s+NAME\b` | same format as `search_code` |
 | `find_references(name, filepath, line)` | checks that `name` really is at `filepath:line`, then `grep -rnIwF` (whole word, literal text) | same format as `search_code` |
 | `run_command(command, workdir=".")` | `bash -c` in the workdir, 120 s timeout | `exit_code`, `stdout`, `stderr` |
-| `run_tests()` | runs the evaluation script (`EVAL_SCRIPT_PATH`, default `/eval.sh`), 600 s timeout. The **end** of the output is kept, because the test summary is there | `exit_code`, `stdout`, `stderr` |
+| `run_tests()` | runs the evaluation script (`EVAL_SCRIPT_PATH`, default `/eval.sh`) with `2>&1`, 600 s timeout. Only the section between `>>>>> Start Test Output` and `>>>>> End Test Output` is kept (the setup noise is dropped, see the ablation in the benchmark report); the whole output is returned if the markers are missing | `exit_code`, then the test output |
 | `get_patch()` | `git -c core.fileMode=false diff` in the repository (never truncated) | unified diff |
 
 The tools are tested on their own in `tests/test_tools_swebench.py`. The fixture
@@ -342,7 +342,30 @@ at it, exactly like the moulinette does.
 The full report is in [`BENCHMARK_REPORT.md`](BENCHMARK_REPORT.md). The backing
 `solution.json` files are in `benchmark/`.
 
-> TODO: summary table (5 models × 3 SWE-bench tasks), the selected model and why.
+10 models were tried on 3 providers (Gemini, Groq, OpenRouter), on 3 SWE-bench
+tasks (`sympy__sympy-13480`, `pydata__xarray-4629`, `sympy__sympy-14711`). 6 models
+completed all their runs; the 4 others were blocked by the free tiers (429, 503)
+or incompatible with our agent (400).
+
+| Model | Provider | Validated | Input tokens (3 tasks) | Time (s) |
+|---|---|---|---|---|
+| gemini-3.1-flash-lite | Gemini | 3/3 | 50017 | 166.7 |
+| nemotron-3.5-super-vl:free | OpenRouter | 3/3 | 83938 | 137.6 |
+| nemotron-3-ultra-550b-a55b:free | OpenRouter | 3/3 | 380718 | 432.9 |
+| gpt-oss-120b | Groq | 3/3 | 69096 | 359.1 |
+| gemini-3.5-flash-lite | Gemini | 2/3 | 186507 | 89.3 |
+| qwen3.8-27b | Groq | 2/3 | 143702 | 882.3 |
+
+**Selected model: `gemini-3.1-flash-lite`**: every task validated, with the
+fewest tokens. `nemotron-3.5-super-vl:free` is the backup on another provider
+(also 3/3, fastest, no failed request).
+
+**Ablation.** `run_tests()` used to return the whole eval script output (about
+10 000 characters per call, mostly conda/git/pip setup). On Groq's free tier, a
+single request is limited to 8 000 tokens, and two test runs were enough to
+exceed it (413 errors). Keeping only the test section (and merging stderr, where
+the `set -x` markers are written) removed the 3 errors of `gpt-oss-120b`, cut its
+input tokens by 30 %, and let it finish all 3 tasks with `final_answer`.
 
 ## Resources
 

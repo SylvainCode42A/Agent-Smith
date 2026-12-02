@@ -311,7 +311,7 @@ def run_tests() -> str:
     """Run the task's evaluation script (the official tests).
 
     Returns:
-        The exit code (0 = tests passed), then the end of the test output.
+        The exit code (0 = tests passed), then the test section only.
     """
     code, _, _ = _sh(f"test -f {shlex.quote(EVAL_SCRIPT)}")
     if code != 0:
