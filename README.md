@@ -378,6 +378,115 @@ input tokens by 30 %, and let it finish all 3 tasks with `final_answer`.
 - Python docs: [`multiprocessing`](https://docs.python.org/3/library/multiprocessing.html), [`sys.addaudithook` / PEP 578](https://peps.python.org/pep-0578/), [`ast`](https://docs.python.org/3/library/ast.html), [`resource`](https://docs.python.org/3/library/resource.html)
 - [OpenAI Python client](https://github.com/openai/openai-python) (used with OpenAI-compatible providers)
 
+## Moulinette Working
+
+The moulinette provided with the subject did not run as-is on the 42
+Ubuntu workstations. Two independent problems prevent it from starting
+or from validating SWE-bench solutions. Neither comes from our agent:
+the moulinette's own test suite (`uv run pytest tests/`) fails the same
+way on these machines.
+
+### Problem 1: Python version
+
+`moulinette/__main__.py` patches `multiprocessing.resource_tracker.ResourceTracker.__del__`
+at import time. This method only exists in recent Python versions, but the
+moulinette's `pyproject.toml` declares `requires-python = ">=3.10"`, so
+`uv` may build its environment with an older interpreter. The moulinette
+then crashes immediately:
+
+```
+AttributeError: type object 'ResourceTracker' has no attribute '__del__'
+```
+
+**Fix:** rebuild the moulinette environment with Python 3.12. This only
+concerns the moulinette: our project still runs on Python 3.10 in its own
+`.venv`.
+
+### Problem 2: rootless Docker (`lchown ... invalid argument`)
+
+On the workstations, Docker runs in **rootless** mode. To validate a
+SWE-bench solution, the moulinette copies `patch.diff` into a container
+with `put_archive` (through `swebench.harness.docker_utils.copy_to_container`).
+The tar archive keeps the file owner of the host user (e.g. UID 102605),
+which is outside the UID range that rootless Docker can map
+(`/etc/subuid`), so Docker refuses the copy:
+
+```
+failed to Lchown "/tmp/patch.diff" for UID 102605, GID 4225: lchown /tmp/patch.diff: invalid argument
+```
+
+The agent itself is not affected: it sends the eval script to the
+container through stdin (`docker exec -i`), without copying a file.
+
+**Fix:** make the archive store the file as owned by `root` (UID 0), which
+rootless Docker maps without problem. This patch only changes the
+ownership metadata of the copied file: the patch content and the test
+evaluation are unchanged. An alternative that needs no patch is to run the
+validation inside a user namespace: `unshare -r uv run moulinette_eval validate ...`.
+
+### Setup for an evaluation
+
+```bash
+# 1. Folder layout
+cd ~
+mkdir correction-smith && cd correction-smith
+git clone git@github.com:SylvainCode42A/Agent-Smith.git student
+unzip "$HOME/Downloads/moulinette (7).zip"
+unzip "$HOME/Downloads/exams.zip"
+chmod +x exams/*.sh
+
+# 2. Environments and API keys
+(cd student && uv sync)
+(cd moulinette && uv sync)
+cp student/.env.example .env      # then fill in the API keys
+
+# 3. Show that Docker is rootless
+id
+docker info | grep -i rootless
+grep "$(whoami)" /etc/subuid /etc/subgid
+
+# 4. Fix 1: moulinette on Python 3.12
+cd ~/correction-smith/moulinette
+rm -rf .venv
+uv sync --python 3.12
+uv run python --version
+```
+
+```bash
+# 5. Fix 2: tar owner patch in the swebench dependency
+cd ~/correction-smith/moulinette
+uv run python - .venv/lib/python3.12/site-packages/swebench/harness/docker_utils.py <<'EOF'
+import sys
+from pathlib import Path
+p = Path(sys.argv[1]); s = p.read_text()
+if "filter=_root" in s:
+    sys.exit("already patched")
+old = "src, arcname=dst.name\n"
+assert s.count(old) == 1, "block not found"
+s = s.replace(old, "src, arcname=dst.name, filter=_root\n")
+s += "\n\ndef _root(ti):\n    ti.uid = ti.gid = 0\n    ti.uname = ti.gname = \"root\"\n    return ti\n"
+p.write_text(s); print("patch OK:", p)
+EOF
+cd ..
+grep -c "filter=_root" moulinette/.venv/lib/python3.12/site-packages/swebench/harness/docker_utils.py
+```
+
+The last command must print `1`.
+
+```bash
+# 6. MBPP exam
+cd ~/correction-smith
+./exams/exam_mbpp.sh --student-path ./student --moulinette-path ./moulinette --env-file .env \
+  --model-name gemini-3.1-flash-lite --provider-url https://generativelanguage.googleapis.com/v1beta/openai/
+
+# 7. SWE-bench exam
+./exams/exam_swebench.sh --student-path ./student --moulinette-path ./moulinette --env-file .env \
+  --model-name gemini-3.1-flash-lite --provider-url https://generativelanguage.googleapis.com/v1beta/openai/
+```
+
+Note: the patch lives in `moulinette/.venv`, so it has to be re-applied
+after any `rm -rf .venv` or new `uv sync` with another Python version.
+
 ### How AI was used
 
 - **Explanations and design discussions**: we used Claude to explain concepts
