@@ -93,6 +93,20 @@ def repl(sandbox: Sandbox) -> None:
             print(f"FINAL ANSWER: {result.final_answer}")
 
 
+def run_piped(sandbox: Sandbox) -> None:
+    """stdin is a pipe or a file: run the whole script at once."""
+    code = sys.stdin.read()
+    if not code.strip():
+        return
+    result = sandbox.execute(code)
+    if result.output:
+        print(result.output.rstrip("\n"))
+    for notice in result.notices:
+        print(f"[NOTICE] {notice}")
+    if result.final_answer is not None:
+        print(f"FINAL ANSWER: {result.final_answer}")
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     """Entry point of `uv run sandbox`."""
     args = parse_args(argv)
@@ -116,7 +130,10 @@ def main(argv: Optional[list[str]] = None) -> int:
         if mcp is not None:
             names = ", ".join(tool.name for tool in mcp.tools)
             print(f"MCP tools: {names}")
-        repl(sandbox)
+        if sys.stdin.isatty():
+            repl(sandbox)
+        else:
+            run_piped(sandbox)
     finally:
         sandbox.close()
     return 0

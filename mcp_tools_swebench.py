@@ -50,6 +50,8 @@ def _truncate(text: str) -> str:
 
 def _abs(path: str) -> str:
     """Absolute path: relative paths are taken from the repository root."""
+    if path == "/testbed" or path.startswith("/testbed/"):
+        path = os.path.relpath(path, "/testbed")
     if os.path.isabs(path):
         return os.path.normpath(path)
     return os.path.normpath(os.path.join(TESTBED, path))
