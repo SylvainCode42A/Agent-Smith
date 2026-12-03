@@ -228,9 +228,13 @@ writes to stderr**. Merging stderr into stdout is what makes the filter work.
 Same model (`openai/gpt-oss-120b` on Groq), same 3 tasks, same day
 (1 December 2026), one run each:
 
-- **before**: commit `113586e`. Its `run_tests()` returns stdout only and the
-  marker is never found, so the LLM gets the whole stdout, cut at 10 000
-  characters. This is the unfiltered behaviour.
+- **before**: the original `run_tests()` (`mcp_tools_swebench.py` taken from
+  commit `880d60c`, the rest of the code as in `cb3f0af`). It returns stdout,
+  then the whole stderr, cut to the last 10 000 characters. Because of
+  `set -x`, stderr holds the trace of the conda activation (about 346 000
+  characters on sympy), so the LLM mostly received conda setup lines and
+  never the test summary (see the `sandbox_output` of the `run_tests()` steps:
+  `[output truncated: first 346208 chars omitted] … CONDA_PREFIX_1=…`).
 - **after**: commit `cb3f0af`, with the filter.
 
 We chose gpt-oss-120b because it calls `run_tests()` the most (section 4) and

@@ -16,26 +16,6 @@ It runs on two benchmarks:
 | **SWE-bench Verified** | real bugs in real open-source repositories (in Docker) | a git patch |
 
 
-**Note — Rootless Docker on 42 workstations.** On school accounts,
-the host's UID (for example, 102605) is outside the subuid range
-managed by rootless Docker. This issue has already been raised during previous thesis defenses. 
-When `validate swebench` copies `patch.diff` into the container,
-the script creates a tar archive that preserves the host’s UID. 
-Docker then fails with
-`failed to Lchown “patch.diff” ... invalid argument`, and the task is
-marked as FAILED even if the patch is correct.
-
-To work around the problem without modifying the moulinette script, we run the
-validation in a user namespace using `unshare -r`. Our UID is treated
-as 0 there: the archived files therefore belong to root, and Docker can
-extract them. The problem stems solely from the
-evaluation environment; the agent itself is not affected.
-
-```bash
-cd moulinette
-unshare -r uv run moulinette_eval validate swebench task.json solution.json
-```
-
 Main features:
 
 - the agent loop is our own **Thought → Code → Observation** loop (we use no agent library) ;
@@ -62,6 +42,16 @@ cp .env.example .env      # then put your API keys in .env
 API keys are **only** read from environment variables or from `.env`:
 `<PROVIDER>_API_KEY`, then `<PROVIDER>_API_KEY_2`, `_3`, … for rotation.
 The provider name comes from the URL (`https://api.groq.com/openai/v1` → `GROQ`).
+
+### Model configuration
+
+`models.json` describes the providers (base URL and the prefix of their API key
+variables), the selected model, a backup model on another provider, and every
+model tried in the benchmark report with its outcome. The model is chosen on the
+command line with `--model-name` and `--provider-url`:
+
+- selected: `--model-name gemini-3.1-flash-lite --provider-url https://generativelanguage.googleapis.com/v1beta/openai/`
+- backup: `--model-name nvidia/nemotron-3.5-super-vl:free --provider-url https://openrouter.ai/api/v1`
 
 ### Interactive sandbox
 
@@ -157,7 +147,10 @@ agent_swebench/          SWE-bench CLI, Docker lifecycle (docker.py)
 mcp_tools_mbpp.py        MCP server: run_tests
 mcp_tools_swebench.py    MCP server: the 9 mandatory SWE-bench tools
 sandbox_template.json    sandbox configuration
+models.json              model configuration: providers, selected and backup models
 tests/                   pytest suites (sandbox security, MCP client, tools, extraction…)
+benchmark/               benchmark runs, ablation and run_benchmarks.sh (see BENCHMARK_REPORT.md)
+scripts/                 small manual test scripts (try_llm.py, try_agent.py, try_docker.py…)
 ```
 
 The layers are independent. The tools work without the agent, the sandbox
@@ -208,9 +201,17 @@ solution = final answer, or fallback(steps) if the agent never called final_answ
   when the task file, the LLM or the sandbox fails (`error` field).
 
 LLM client (`smith_core/llm/clients.py`): one OpenAI-compatible client, so changing
-provider only means changing `--provider-url`. On a 429, a 5xx error or a
-connection error, it rotates to the next key of the `KeyRing` and retries
-with exponential backoff (up to 3 retries, counted in `StepMetrics.retries`).
+provider only means changing `--provider-url`. On every retryable error it rotates to the next key
+of the `KeyRing` before retrying, and every retry is counted in
+`StepMetrics.retries`:
+
+- **429 (rate limit)**: it waits as long as the provider asks (`Retry-After`), or
+  exponentially, as long as the total wait stays within a time budget
+  (`rate_limit_budget_s`: 15 s by default, 120 s for the SWE-bench agent);
+- **5xx and connection errors**: up to 3 retries (`MAX_RETRIES`) with exponential backoff;
+- **other errors** (401, 404, 413, and 400 except Groq's `tool_use_failed`) are not retried: the error is raised, the
+  loop stops and the runner still writes `solution.json`. The failed attempts
+  are added to `total_requests`.
 
 ## Sandbox design
 
@@ -309,7 +310,7 @@ The repository root comes from the **`TESTBED_PATH`** environment variable (defa
 | Mode | When | How a command runs |
 |---|---|---|
 | local | moulinette tool tests, our pytest | `bash -c <cmd>` with `cwd` |
-| Docker | `SWEBENCH_CONTAINER=<name>` is set | `docker exec -i -w <cwd> <name> bash -c <cmd>` |
+| Docker | `SWEBENCH_CONTAINER=<name>` is set (the SWE-bench agent sets it to its container) | `docker exec -i -w <cwd> <name> bash -c <cmd>` |
 
 So we use option (b) of the subject: the sandbox runs on the host, and the
 MCP tools bridge into the container. All tools go through three helpers:
@@ -330,12 +331,33 @@ cut at 10 000 characters, with a clear message.
 | `search_function_or_class_definition_in_code(name)` | checks that `name` is a valid identifier, then searches `^\s*(async\s+)?(def\|class)\s+NAME\b` | same format as `search_code` |
 | `find_references(name, filepath, line)` | checks that `name` really is at `filepath:line`, then `grep -rnIwF` (whole word, literal text) | same format as `search_code` |
 | `run_command(command, workdir=".")` | `bash -c` in the workdir, 120 s timeout | `exit_code`, `stdout`, `stderr` |
-| `run_tests()` | runs the evaluation script (`EVAL_SCRIPT_PATH`, default `/eval.sh`) with `2>&1`, 600 s timeout. Only the section between `>>>>> Start Test Output` and `>>>>> End Test Output` is kept (the setup noise is dropped, see the ablation in the benchmark report); the whole output is returned if the markers are missing | `exit_code`, then the test output |
+| `run_tests()` | runs the evaluation script (`EVAL_SCRIPT_PATH`, default `/eval.sh`; the SWE-bench agent sets it to `/tmp/agent/eval.sh`, where it copies the task's script) with `2>&1`, 600 s timeout. Only the section between `>>>>> Start Test Output` and `>>>>> End Test Output` is kept (the setup noise is dropped, see the ablation in the benchmark report); the whole output is returned if the markers are missing | `exit_code`, then the test output |
 | `get_patch()` | `git -c core.fileMode=false diff` in the repository (never truncated) | unified diff |
 
 The tools are tested on their own in `tests/test_tools_swebench.py`. The fixture
 builds a small git repository in a temporary folder and points `TESTBED_PATH`
 at it, exactly like the moulinette does.
+
+### Docker lifecycle (`agent_swebench/`)
+
+The SWE-bench agent starts **one container per task**, named
+`smith-<instance_id>-<pid>`: `docker run -d --platform linux/amd64 <image> sleep infinity`.
+It copies the task's eval script to `/tmp/agent/eval.sh` through stdin
+(`docker exec -i … cat > …`, so no file is copied from the host), then starts the MCP
+server with `SWEBENCH_CONTAINER` and `EVAL_SCRIPT_PATH` set.
+
+The container is always removed, whatever the way the agent stops:
+
+| How the agent stops | What removes the container |
+|---|---|
+| normal end, or an error | the `finally` block of `main()` calls `remove_container`, after writing `solution.json` |
+| SIGTERM (moulinette timeout) or SIGINT (Ctrl+C) | `on_stop_signal` turns the signal into `SystemExit`, so the same `finally` block runs, without a traceback |
+| `kill -9`, which no handler can catch | a **watchdog**: a detached `sh` process (`start_new_session=True`, so it survives the agent and its process group) checks every second, with `kill -0`, that the agent and its parent (`uv run`) are alive. When one disappears, it sends SIGTERM to the agent (so a still-running agent stops calling the LLM and writes its result), then runs `docker rm -f` |
+
+`remove_container` never raises and has a short timeout (`RM_TIMEOUT`), because
+it runs during shutdown. Each `docker` call has its own timeout (`RUN_TIMEOUT`
+covers an image pull). The MCP servers exit silently when the agent's pipe is
+closed, so a killed agent leaves no traceback.
 
 ## Benchmark results and analysis
 

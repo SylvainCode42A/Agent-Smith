@@ -1,0 +1,33 @@
+{
+  "providers": {
+    "gemini": {
+      "url": "https://generativelanguage.googleapis.com/v1beta/openai/",
+      "env_prefix": "GEMINI"
+    },
+    "groq": {
+      "url": "https://api.groq.com/openai/v1",
+      "env_prefix": "GROQ"
+    },
+    "openrouter": {
+      "url": "https://openrouter.ai/api/v1",
+      "env_prefix": "OPENROUTER"
+    }
+  },
+  "defaults": {
+    "mbpp": {"provider": "gemini", "model": "gemini-3.1-flash-lite"},
+    "swebench": {"provider": "gemini", "model": "gemini-3.1-flash-lite"}
+  },
+  "backup": {"provider": "openrouter", "model": "nvidia/nemotron-3.5-super-vl:free"},
+  "benchmarked": [
+    {"provider": "gemini", "model": "gemini-3.1-flash-lite", "status": "selected"},
+    {"provider": "openrouter", "model": "nvidia/nemotron-3.5-super-vl:free", "status": "backup"},
+    {"provider": "openrouter", "model": "nvidia/nemotron-3-ultra-550b-a55b:free", "status": "usable"},
+    {"provider": "groq", "model": "openai/gpt-oss-120b", "status": "usable"},
+    {"provider": "gemini", "model": "gemini-3.5-flash-lite", "status": "usable"},
+    {"provider": "groq", "model": "qwen/qwen3.8-27b", "status": "usable"},
+    {"provider": "gemini", "model": "gemini-3.5-flash", "status": "unavailable"},
+    {"provider": "gemini", "model": "gemma-4-31b-it", "status": "unavailable"},
+    {"provider": "openrouter", "model": "google/gemma-4-31b-it:free", "status": "unavailable"},
+    {"provider": "groq", "model": "openai/gpt-oss-20b", "status": "incompatible"}
+  ]
+}
